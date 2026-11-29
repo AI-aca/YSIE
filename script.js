@@ -1616,14 +1616,37 @@ function renderChecklistToHTML(jsonString) {
     
     let exclusionsHTML = '';
     if (data.exclusions) {
-      if (data.exclusions.found) {
-        exclusionsHTML = `<div style="background-color: #fee2e2; color: #991b1b; padding: 12px; margin-bottom: 15px; border-radius: 4px; font-weight: bold;">
+      // [2026-11-29] 배제 사항: 새 형식(items: 0점 위험/감점 위험 + 문장 전부)과 예전 형식(detail 1개) 모두 표시
+      const exEsc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const exItems = Array.isArray(data.exclusions.items) ? data.exclusions.items.filter(it => it && (it.sentence || it.reason)) : null;
+      if (data.exclusions.found || (exItems && exItems.length > 0)) {
+        if (exItems && exItems.length > 0) {
+          const zero = exItems.filter(it => String(it.level || '').indexOf('0점') >= 0);
+          const minus = exItems.filter(it => String(it.level || '').indexOf('0점') < 0);
+          const row = (it, isZero) => `<li style="margin: 8px 0 0 0; list-style: none;">
+              <span style="display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; color: #fff; background-color: ${isZero ? '#dc2626' : '#ea580c'}; margin-right: 6px;">${isZero ? '0점 위험' : '감점 위험'}</span>
+              <span style="font-weight: normal;">'${exEsc(it.sentence)}'</span>
+              <div style="font-weight: normal; font-size: 13px; opacity: 0.85; margin: 2px 0 0 4px;">→ ${exEsc(it.reason)}</div>
+            </li>`;
+          exclusionsHTML = `<div style="background-color: #fee2e2; color: #991b1b; padding: 12px; margin-bottom: 15px; border-radius: 4px; font-weight: bold;">
+          🔴 [배제 사항 발견] 자기소개서 작성 배제 사항에 해당하는 문장이 ${exItems.length}개 있습니다.
+          <span style="display: block; font-weight: normal; font-size: 13px; opacity: 0.85; margin-top: 2px;">0점 위험: 성적·점수·수상·입상·자격증 등 / 감점 위험: 대회·시험 참여 사실만, 부모 지위, 기관·학원·대학명, 해외 활동 등 (요강 '자기소개서 작성 배제 사항' 기준)</span>
+          <ul style="margin: 4px 0 0 0; padding: 0;">${zero.map(it => row(it, true)).join('')}${minus.map(it => row(it, false)).join('')}</ul>
+        </div>`;
+        } else {
+          exclusionsHTML = `<div style="background-color: #fee2e2; color: #991b1b; padding: 12px; margin-bottom: 15px; border-radius: 4px; font-weight: bold;">
           🔴 [위반 감지] 감점/결격 위험 문장이 발견되었습니다.<br>
-          <span style="opacity:0.8; font-weight: normal; font-size: 13px;">예시: ${data.exclusions.detail}</span>
+          <span style="opacity:0.8; font-weight: normal; font-size: 13px;">예시: ${exEsc(data.exclusions.detail)}</span>
+        </div>`;
+        }
+      } else if (exItems) {
+        exclusionsHTML = `<div style="background-color: #dcfce7; color: #166534; padding: 12px; margin-bottom: 15px; border-radius: 4px; font-weight: bold;">
+          🟢 자기소개서 작성 배제 사항(성적·수상·인증시험·대회 참여·부모 지위·기관명 등)에 해당하는 문장이 발견되지 않았습니다.
         </div>`;
       } else {
         exclusionsHTML = `<div style="background-color: #dcfce7; color: #166534; padding: 12px; margin-bottom: 15px; border-radius: 4px; font-weight: bold;">
-          🟢 0점 처리되는 외부 수상, 친인척 지위, 대회 수상 등의 결격사항이 없습니다.
+          🟢 (이전 기준 검사) 대회·수상·공인어학성적·영재교육원·부모 지위 관련 문장이 발견되지 않았습니다.
+          <span style="display: block; font-weight: normal; font-size: 13px; opacity: 0.85; margin-top: 2px;">배제 사항 전체 기준으로 다시 확인하려면 체크리스트를 다시 생성해 주세요.</span>
         </div>`;
       }
     }
