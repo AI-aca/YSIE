@@ -2739,19 +2739,6 @@ function bindEventHandlers() {
     const errorMsgEl = document.getElementById('login-error-msg');
     errorMsgEl.style.display = 'none';
 
-    // 🚨 시스템 부트스트랩 예외처리 (가짜 데이터 제거로 인한 데드락 방지)
-    // GAS WebApp URL이 세팅되지 않은 극초기 상태에서, 관리자가 환경설정에 접근할 수 있도록 기본 비번 통과 허용
-    if (!GAS_WEBAPP_URL && pw === 'w2027pass!@#') {
-      CURRENT_ROLE = '관리자';
-      sessionStorage.setItem('user_role', CURRENT_ROLE);
-      sessionStorage.setItem('user_pw', pw);
-      applyRoleUI(CURRENT_ROLE);
-      ACTIVE_ADMIN_PASSWORD = pw;
-      document.getElementById('modal-login').classList.remove('open');
-      alert('[로컬 긴급모드] 관리자로 임시 진입했습니다.\n최우선적으로 우측 상단 [환경설정]에 들어가서 GAS WebApp URL을 등록하고 저장하세요!');
-      return;
-    }
-
     try {
       const authResult = await ApiClient.post('verifyPassword', { password: pw });
       if (authResult.success) {
