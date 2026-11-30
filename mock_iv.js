@@ -88,6 +88,7 @@
       '#mockiv-modal .modal-container{max-width:560px}' +
       '#mockiv-modal .mv-lbl{display:block;font-size:13px;font-weight:700;color:#cbd5e1;margin:12px 0 6px}' +
       '#mockiv-modal input[type=text],#mockiv-modal input[type=date],#mockiv-modal input[type=time]{height:36px;padding:4px 10px;background:var(--bg-main,#0b1120);color:var(--text-main);border:1px solid var(--border-color);border-radius:6px}' +
+      '#mockiv-modal input[type=date]::-webkit-calendar-picker-indicator,#mockiv-modal input[type=time]::-webkit-calendar-picker-indicator{filter:invert(80%) sepia(45%) saturate(600%) hue-rotate(-12deg) brightness(105%);opacity:1;cursor:pointer}' +
       '#mockiv-modal .mv-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:16px;border:1px solid var(--border-color);background:transparent;color:var(--text-main);font-size:13px;margin:0 6px 6px 0;cursor:pointer}' +
       '#mockiv-modal .mv-chip.on{background:rgba(20,184,166,.18);border-color:var(--color-primary);color:#5eead4;font-weight:700}' +
       '#mockiv-modal .mv-chip.brk{background:rgba(245,158,11,.15);border-color:#f59e0b;color:#fcd34d}' +
