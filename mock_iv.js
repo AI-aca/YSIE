@@ -108,6 +108,8 @@
     var li = $('mockiv-menu');
     if (!isStaff()) { if (li) li.remove(); var p0 = $('mockiv-panel'); if (p0) p0.style.display = 'none'; return; }
     if (li) return;
+    // 기존 메뉴 이벤트 연결(bindEventHandlers)이 끝난 뒤에만 메뉴를 넣음 → 기존 메뉴 동작이 이 메뉴에 붙지 않게
+    var lb = $('btn-login-modal'); if (!lb || !lb.onclick) return;
     var anchor = document.querySelector('.menu-item[data-menu="interview"]');
     if (!anchor || !anchor.parentNode) return;
     li = document.createElement('li');
@@ -134,6 +136,13 @@
       window.isSettingsDirty = false;
     }
     var panel = ensurePanel(); if (!panel) return;
+    showView(panel);
+    setTimeout(function () { if (curMenu() === MENU) showView(panel); }, 0); // 혹시 다른 클릭 처리가 화면을 바꿔도 한 번 더 맞춤
+    if (!st.year) st.year = defaultYear();
+    renderAll();
+    loadAll();
+  }
+  function showView(panel) {
     document.querySelectorAll('.menu-item').forEach(function (m) { m.classList.toggle('active', m.id === 'mockiv-menu'); });
     try { CURRENT_MENU = MENU; } catch (e) {}
     var t = $('content-title'); if (t) { t.removeAttribute('style'); t.textContent = '모의면접 일정'; }
@@ -145,9 +154,6 @@
     var acts = $('main-header-actions'); if (acts) acts.innerHTML = '';
     try { if (typeof renderDashboardSummary === 'function') renderDashboardSummary(); } catch (e) {}
     panel.style.display = 'block';
-    if (!st.year) st.year = defaultYear();
-    renderAll();
-    loadAll();
   }
   function leaveMenu() {
     var p = $('mockiv-panel'); if (p) p.style.display = 'none';
