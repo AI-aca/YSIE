@@ -927,7 +927,7 @@ function renderMainTable() {
               }
             }
             
-            if (written > qLimit) written = qLimit;
+            // [2026-11-30] 제한 글자수를 넘어도 실제 글자수 그대로 합산 (넘친 글자가 숨겨지지 않도록)
             totalWritten += written;
           });
         }
@@ -1245,6 +1245,18 @@ async function openPersonalStatementModal(studentLink, initialTab = 'manual', ta
   // 방어 로직: 문항 맵이 없으면 세팅 강제 로드
   if (!window.SCHOOL_QUESTIONS_MAP || window.SCHOOL_QUESTIONS_MAP.length === 0) {
     await loadSettingsForm();
+  }
+  // [2026-11-30] 창을 열 때마다 학교 설정(띄어쓰기 포함 여부·제한 글자수)을 DB에서 새로 읽음
+  //  - 오래 열어 둔 창에서도 글자수가 현재 설정과 같게 계산되도록
+  //  - 읽기 실패·빈 값이면 기존 설정을 그대로 사용 (자소서 글·저장과는 무관)
+  try {
+    const { data: freshRows, error: freshErr } = await window.supabaseClient.from('settings').select('setting_value').eq('setting_key', 'schools').limit(1);
+    if (!freshErr && freshRows && freshRows[0] && freshRows[0].setting_value) {
+      const freshSchools = JSON.parse(freshRows[0].setting_value);
+      if (Array.isArray(freshSchools) && freshSchools.length > 0) window.SCHOOL_QUESTIONS_MAP = freshSchools;
+    }
+  } catch (freshEx) {
+    console.warn('학교 설정 새로 읽기 실패 (기존 설정 사용):', freshEx);
   }
   
   const student = STUDENTS_LIST.find(s => String(s.studentLink) === String(studentLink));
