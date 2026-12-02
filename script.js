@@ -758,6 +758,7 @@ function renderMainTable() {
       }
       
       if (key === 'recordScore') {
+        const direction = currentSortDir === 'asc' ? 1 : -1; // [2026-12-03] 빠져 있던 정렬 방향 (없어서 목록이 비던 오류)
         let baseA = parseFloat(valA) || 0;
         let baseB = parseFloat(valB) || 0;
         if (baseA !== baseB) return (baseA - baseB) * direction;
@@ -765,7 +766,13 @@ function renderMainTable() {
         let getTb = (str) => {
           let m = String(str).match(/\((.*?)\)/);
           if (!m) return '';
-          return m[1].replace(/A/g,'5').replace(/B/g,'4').replace(/C/g,'3').replace(/D/g,'2').replace(/E/g,'1');
+          // [2026-12-03] '미정' 칸은 짝 학기(3-2↔3-1 같은 과목) 성적으로 비교 → 기존 정렬 순서와 동일
+          let parts = m[1].split('-');
+          if (parts.length === 4) {
+            parts = parts.map((p, i) => (p === '미정' && parts[i ^ 2] !== '미정') ? parts[i ^ 2] : p);
+            m[1] = parts.join('-');
+          }
+          return m[1].replace(/미정/g,'0').replace(/A/g,'5').replace(/B/g,'4').replace(/C/g,'3').replace(/D/g,'2').replace(/E/g,'1');
         };
         let tbA = getTb(valA);
         let tbB = getTb(valB);
@@ -847,9 +854,9 @@ function renderMainTable() {
         const val = String(student.recordScore || '');
         if (val) {
           if (val.includes('🚨')) {
-            td.innerHTML = `<strong>${val.replace(' 🚨', '')} 점 🚨</strong>`;
+            td.innerHTML = `<strong>${val.replace(' 🚨', '')}${val.includes('점') ? '' : ' 점'} 🚨</strong>`; // [2026-12-03] '점' 중복 방지
           } else {
-            td.innerHTML = `<strong>${val} 점</strong>`;
+            td.innerHTML = `<strong>${val}${val.includes('점') ? '' : ' 점'}</strong>`;
           }
         } else {
           td.innerHTML = `<span class="text-muted">-</span>`;
@@ -4018,7 +4025,8 @@ async function openScoreDetailsModal(studentLink) {
   if (!student) return;
   
   const scoreVal = String(student.recordScore || 0);
-  const displayScore = scoreVal.includes('🚨') ? scoreVal.replace(' 🚨', '').replace('🚨', '').trim() + '점 🚨' : scoreVal + '점';
+  const scoreUnit = scoreVal.includes('점') ? '' : '점'; // [2026-12-03] '점' 중복 방지
+  const displayScore = scoreVal.includes('🚨') ? scoreVal.replace(' 🚨', '').replace('🚨', '').trim() + scoreUnit + ' 🚨' : scoreVal + scoreUnit;
 
   summaryCard.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center;">
