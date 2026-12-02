@@ -936,20 +936,25 @@ function calculateRecordScore(data) {
   
   let finalScore = totalEnglish - deduction;
   
+  // [2026-12-03] 동점자 표시는 생기부에 실제로 있는 성적만 보여줌 (없는 학기는 '미정', 다른 학기 성적으로 채우지 않음)
+  //  - '미정'은 🚨 경고에 넣지 않음. 점수(영어 160점 계산)는 기존과 동일
+  const tbRaw = (obj, s) => { const v = String((obj || {})[s] || '').toUpperCase(); return ['A', 'B', 'C', 'D', 'E'].includes(v) ? v : '미정'; };
+  const kRaw = data.koreanGrades || {};
+  const sRaw = data.socialGrades || {};
   const tbSequence = [
-    { sem: '3-2', type: '국어', g: kGrades['3-2'] },
-    { sem: '3-2', type: '사회', g: sGrades['3-2'] },
-    { sem: '3-1', type: '국어', g: kGrades['3-1'] },
-    { sem: '3-1', type: '사회', g: sGrades['3-1'] },
-    { sem: '2-2', type: '국어', g: kGrades['2-2'] },
-    { sem: '2-2', type: '사회', g: sGrades['2-2'] },
-    { sem: '2-1', type: '국어', g: kGrades['2-1'] },
-    { sem: '2-1', type: '사회', g: sGrades['2-1'] }
+    { sem: '3-2', type: '국어', g: tbRaw(kRaw, '3-2') },
+    { sem: '3-2', type: '사회', g: tbRaw(sRaw, '3-2') },
+    { sem: '3-1', type: '국어', g: tbRaw(kRaw, '3-1') },
+    { sem: '3-1', type: '사회', g: tbRaw(sRaw, '3-1') },
+    { sem: '2-2', type: '국어', g: tbRaw(kRaw, '2-2') },
+    { sem: '2-2', type: '사회', g: tbRaw(sRaw, '2-2') },
+    { sem: '2-1', type: '국어', g: tbRaw(kRaw, '2-1') },
+    { sem: '2-1', type: '사회', g: tbRaw(sRaw, '2-1') }
   ];
   let tbStringArr = [];
   tbSequence.forEach(tb => {
     let g = tb.g;
-    if (g !== 'A') hasBUnder = true;
+    if (g !== 'A' && g !== '미정') hasBUnder = true;
     tbStringArr.push(g);
   });
   
@@ -977,10 +982,11 @@ function generateScoreCardsData(d, scores, role = '관리자') {
     desc: '4개 학기 성취도 수준별 점수 합산 (A=40, B=36, C=32, D=28, E=24)',
     score: scores.englishScore,
     quote: [
-      `2학년 1학기: ${(d.englishGrades && d.englishGrades['2-1']) || 'A'}`,
-      `2학년 2학기: ${(d.englishGrades && d.englishGrades['2-2']) || 'A'}`,
-      `3학년 1학기: ${(d.englishGrades && d.englishGrades['3-1']) || 'A'}`,
-      `3학년 2학기: ${(d.englishGrades && d.englishGrades['3-2']) || 'A'}`
+      // [2026-12-03] 성적이 없는 학기는 '미정' (점수 계산은 기존처럼 다른 학기 성적으로 채움)
+      `2학년 1학기: ${(d.englishGrades && d.englishGrades['2-1']) || '미정'}`,
+      `2학년 2학기: ${(d.englishGrades && d.englishGrades['2-2']) || '미정'}`,
+      `3학년 1학기: ${(d.englishGrades && d.englishGrades['3-1']) || '미정'}`,
+      `3학년 2학기: ${(d.englishGrades && d.englishGrades['3-2']) || '미정'}`
     ]
   });
 
@@ -1001,7 +1007,7 @@ function generateScoreCardsData(d, scores, role = '관리자') {
   let tbWarningIdx = -1;
   const tbQuotes = scores.tbSequence ? scores.tbSequence.map((tb, i) => {
     let text = `${i+1}순위 (${tb.sem} ${tb.type}): ${tb.g}`;
-    if (tb.g !== 'A') {
+    if (tb.g !== 'A' && tb.g !== '미정') { // [2026-12-03] 미정(성적 없음)은 경고 제외
       tbWarning = true;
       if (tbWarningIdx === -1) tbWarningIdx = i + 1;
       text += ' 🚨 (컷오프 감점 요인)';
