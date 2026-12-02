@@ -1250,3 +1250,11 @@ table.main-data-table tbody tr:hover {
   max-height: 95vh;
   height: 95vh;
 }
+
+/* [2026-12-03] 생활기록부 메뉴 표: 칸 줄바꿈 금지 + 좌우 여백 축소 (다른 메뉴는 그대로) */
+.table-container.wh-rec-compact th,
+.table-container.wh-rec-compact td {
+  white-space: nowrap;
+  padding-left: 6px;
+  padding-right: 6px;
+}
