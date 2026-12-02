@@ -883,7 +883,7 @@ function renderMainTable() {
         
         td.innerHTML = `<span class="badge ${badgeClass}">
                           <i class="fa-solid ${val === '최종제출' ? 'fa-lock' : 'fa-lock-open'}"></i> ${val}
-                        </span>`;
+                        </span>` + (student.psTeacherLock ? ' <span class="badge" style="background:rgba(245,158,11,0.15); color:#fbbf24; border:1px solid rgba(245,158,11,0.5);">🔒 선생님 잠금</span>' : ''); // [2026-12-02]
       }
       else if (col.key === 'psProgress') {
         const targetSchoolName = student.targetSchool;
@@ -1238,6 +1238,93 @@ function blockIfTargetSchoolMissing(student, actionName) {
  * 자소서 편집 모달 창 띄우기
  */
 let ACTIVE_PS_STUDENT = null;
+// [2026-12-02] 선생님 잠금 (최종제출과 별개)
+//  - 선생님·관리자: 자소서 창 아래 버튼 줄의 [🔒 학생 수정 잠그기] / [🔓 선생님 잠금 풀기]
+//  - 학생: 잠기면 창 위에 안내가 뜨고 글칸·[저장]·[최종제출]이 막힘 (DB에서도 저장이 거부됨, 쓴 글은 화면에 그대로 남음)
+const PS_TEACHER_LOCK_SAVE_MSG = '🔒 선생님이 자기소개서를 잠가서 저장되지 않았습니다.\n작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요.\n(잠금이 풀리면 다시 저장할 수 있습니다.)';
+function psTeacherLockEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function renderPsTeacherLockUI(student, studentLink) {
+  const locked = !!(student && student.psTeacherLock);
+  const alertBox = document.getElementById('ps-lock-warning-alert');
+  let banner = document.getElementById('ps-teacher-lock-alert');
+  if (!banner && alertBox && alertBox.parentNode) {
+    banner = document.createElement('div');
+    banner.id = 'ps-teacher-lock-alert';
+    banner.className = 'danger-warning-alert';
+    banner.style.display = 'none';
+    alertBox.parentNode.insertBefore(banner, alertBox);
+  }
+  if (banner) {
+    if (CURRENT_ROLE === '학생' && locked) {
+      const note = String(student.psTeacherLockNote || '').trim();
+      banner.innerHTML = '<i class="fa-solid fa-lock"></i><div><strong>[선생님 잠금]</strong> 선생님이 자기소개서를 잠갔습니다. 지금은 수정·저장·최종제출을 할 수 없고 읽기만 할 수 있습니다.' + (note ? '<br>선생님 메모: ' + psTeacherLockEsc(note) : '') + '</div>';
+      banner.style.display = 'flex';
+    } else {
+      banner.style.display = 'none';
+    }
+  }
+  let btn = document.getElementById('btn-ps-teacher-lock');
+  if (CURRENT_ROLE === '교사' || CURRENT_ROLE === '관리자') {
+    const footer = document.getElementById('ps-modal-footer');
+    const saveBtn = document.getElementById('btn-save-ps');
+    if (!btn && footer && saveBtn) {
+      btn = document.createElement('button');
+      btn.className = 'btn-action';
+      btn.id = 'btn-ps-teacher-lock';
+      footer.insertBefore(btn, saveBtn);
+    }
+    if (btn) {
+      btn.style.backgroundColor = locked ? '#b45309' : '#475569';
+      btn.textContent = locked ? '🔓 선생님 잠금 풀기' : '🔒 학생 수정 잠그기';
+      btn.onclick = () => togglePsTeacherLock(studentLink);
+    }
+  } else if (btn) {
+    btn.remove();
+  }
+}
+// 학생 화면을 즉시 잠금 상태로 (오래 열어 둔 창에서 저장이 거부됐을 때) — 쓴 글은 지우지 않음
+function applyPsTeacherLockToStudentView(studentLink) {
+  if (CURRENT_ROLE !== '학생') return;
+  const student = STUDENTS_LIST.find(s => String(s.studentLink) === String(studentLink));
+  if (student) student.psTeacherLock = true;
+  const txtArea = document.getElementById('ps-content-textarea');
+  if (txtArea) txtArea.readOnly = true;
+  document.querySelectorAll('#ps-dynamic-details-container .dynamic-ps-textarea').forEach(ta => { ta.readOnly = true; });
+  const saveBtn = document.getElementById('btn-save-ps');
+  const submitBtn = document.getElementById('btn-submit-ps-final');
+  if (saveBtn) saveBtn.style.display = 'none';
+  if (submitBtn) submitBtn.style.display = 'none';
+  if (student) renderPsTeacherLockUI(student, studentLink);
+}
+async function togglePsTeacherLock(studentLink) {
+  const student = STUDENTS_LIST.find(s => String(s.studentLink) === String(studentLink));
+  if (!student) return;
+  const cur = await window.getPsTeacherLock(studentLink);
+  if (!cur || !cur.success) {
+    alert('잠금 상태를 확인하지 못했습니다: ' + ((cur && cur.error) || '알 수 없는 오류'));
+    return;
+  }
+  let note = '';
+  if (!cur.locked) {
+    note = prompt(student.name + ' 학생의 자기소개서를 잠급니다.\n잠그면 학생은 자소서를 고치거나 저장·최종제출할 수 없습니다. (선생님·관리자는 계속 수정할 수 있습니다)\n\n학생에게 보여줄 메모가 있으면 적어 주세요. (비워도 됩니다)', '');
+    if (note === null) return;
+  } else {
+    if (!confirm(student.name + ' 학생의 선생님 잠금을 풉니다.\n풀면 학생이 다시 자소서를 고치고 저장할 수 있습니다.')) return;
+  }
+  const res = await window.setPsTeacherLock({ studentId: studentLink, lock: !cur.locked, note: note });
+  if (!res || !res.success) {
+    alert('처리하지 못했습니다: ' + ((res && res.error) || '알 수 없는 오류'));
+    return;
+  }
+  student.psTeacherLock = !cur.locked;
+  student.psTeacherLockNote = student.psTeacherLock ? String(note || '').trim().slice(0, 300) : '';
+  renderPsTeacherLockUI(student, studentLink);
+  try { if (typeof renderMainTable === 'function') renderMainTable(); } catch (e) { console.warn('목록 다시 그리기 실패:', e); }
+  alert(student.psTeacherLock ? '🔒 잠갔습니다. 이제 학생은 자소서를 고치거나 저장할 수 없습니다.' : '🔓 잠금을 풀었습니다. 학생이 다시 자소서를 고칠 수 있습니다.');
+}
+
 async function openPersonalStatementModal(studentLink, initialTab = 'manual', targetQNum = null) {
   isPsDirty = false; // 창 열 때 센서 초기화
   ACTIVE_PS_STUDENT = studentLink;
@@ -1261,6 +1348,13 @@ async function openPersonalStatementModal(studentLink, initialTab = 'manual', ta
   
   const student = STUDENTS_LIST.find(s => String(s.studentLink) === String(studentLink));
   if (!student) return;
+  // [2026-12-02] 선생님 잠금 상태를 창을 열 때마다 DB에서 새로 읽음 (실패하면 기존 값 사용)
+  try {
+    if (typeof window.getPsTeacherLock === 'function') {
+      const lk = await window.getPsTeacherLock(studentLink);
+      if (lk && lk.success) { student.psTeacherLock = lk.locked; student.psTeacherLockNote = lk.note; }
+    }
+  } catch (lkEx) { console.warn('선생님 잠금 상태 읽기 실패 (기존 값 사용):', lkEx); }
   
   document.getElementById('ps-modal-title').textContent = `${student.name} 학생의 자기소개서 편집 및 피드백`;
   // [2026-11-18] 지원학교 미정이면 '지원학교 미정' 표기 (편집창 내부 문항 매칭 기준값으로도 사용됨)
@@ -1268,6 +1362,7 @@ async function openPersonalStatementModal(studentLink, initialTab = 'manual', ta
   
   // 락 잠금 여부에 따른 경고 및 버튼 비활성화
   const isLocked = student.psStatus === '최종제출';
+  const teacherLocked = !!student.psTeacherLock; // [2026-12-02] 선생님 잠금
   
   const badgeFinalSubmit = document.getElementById('ps-final-submit-badge');
   if (badgeFinalSubmit) {
@@ -1350,8 +1445,8 @@ async function openPersonalStatementModal(studentLink, initialTab = 'manual', ta
     }
   } else {
     // For student
-    if (isLocked) {
-      alertBox.style.display = 'flex';
+    if (isLocked || teacherLocked) { // [2026-12-02] 선생님 잠금도 학생 수정 불가 (안내는 아래 renderPsTeacherLockUI)
+      alertBox.style.display = isLocked ? 'flex' : 'none';
       txtArea.readOnly = true;
       saveBtn.style.display = 'none';
       submitBtn.style.display = 'none';
@@ -1363,6 +1458,8 @@ async function openPersonalStatementModal(studentLink, initialTab = 'manual', ta
     }
   }
   
+  renderPsTeacherLockUI(student, studentLink); // [2026-12-02] 선생님 잠금 안내(학생) / 잠금 버튼(선생님·관리자)
+
   // 8.1 학생 권한 진입 시 '선생님 수기 피드백 입력창' 강제 readOnly 설정
   const feedbackTextarea = document.getElementById('manual-feedback-textarea');
   if (CURRENT_ROLE === '학생') {
@@ -1843,7 +1940,7 @@ function bindPersonalStatementToSelector(compositeQNum) {
 
   const isLocked = window.ACTIVE_PS_STUDENT_STATUS === '최종제출'; // Need locked status? Actually it's set on modal open, let's just check student.psStatus
   const studentInfo = STUDENTS_LIST.find(s => String(s.studentLink) === String(ACTIVE_PS_STUDENT));
-  const locked = studentInfo && studentInfo.psStatus === '최종제출';
+  const locked = studentInfo && (studentInfo.psStatus === '최종제출' || !!studentInfo.psTeacherLock); // [2026-12-02] 선생님 잠금 포함
 
   if (details.length > 0) {
     txtArea.style.display = 'none';
@@ -3022,6 +3119,14 @@ function bindEventHandlers() {
     // [2026-11-25] AI 도움받기 전 자동 저장(선생님·관리자)인지 클릭 즉시 기억 → 이때는 선생님이 고친 자소서 글은 저장하지 않음
     const silentStaffSave = !!window._isSilentSave && CURRENT_ROLE !== '학생';
     if (!ACTIVE_PS_STUDENT) return;
+    // [2026-12-02] 학생: 선생님 잠금이면 저장하지 않음 (글은 화면에 그대로)
+    if (CURRENT_ROLE === '학생') {
+      const lockStu = STUDENTS_LIST.find(s => String(s.studentLink) === String(ACTIVE_PS_STUDENT));
+      if (lockStu && lockStu.psTeacherLock) {
+        if (!window._isSilentSave) alert(PS_TEACHER_LOCK_SAVE_MSG);
+        return;
+      }
+    }
     
     const hData = window.PS_CURRENT_HISTORY;
     const origData = window.PS_ORIGINAL_HISTORY_CURRENT;
@@ -3221,6 +3326,12 @@ function bindEventHandlers() {
       bindPersonalStatementToSelector(qNum);
       
     } catch (err) {
+      // [2026-12-02] 선생님 잠금으로 DB가 저장을 거부한 경우 (잠기기 전에 열어 둔 창) — 글은 화면에 그대로 둠
+      if (String(err).includes('PS_TEACHER_LOCKED')) {
+        alert(PS_TEACHER_LOCK_SAVE_MSG);
+        applyPsTeacherLockToStudentView(ACTIVE_PS_STUDENT);
+        return;
+      }
       alert('저장 실패: ' + err.toString());
     }
   };
@@ -3403,6 +3514,14 @@ function bindEventHandlers() {
   // 최종 제출하기 (Lock) 버튼 연동
   document.getElementById('btn-submit-ps-final').onclick = async () => {
     if (!ACTIVE_PS_STUDENT) return;
+    // [2026-12-02] 선생님 잠금이면 최종제출 불가
+    {
+      const lockStu = STUDENTS_LIST.find(s => String(s.studentLink) === String(ACTIVE_PS_STUDENT));
+      if (CURRENT_ROLE === '학생' && lockStu && lockStu.psTeacherLock) {
+        alert('🔒 선생님이 자기소개서를 잠가서 지금은 최종제출할 수 없습니다.');
+        return;
+      }
+    }
     
     // 💡 작성 안 된 문항 검증 로직 시작
     const student = STUDENTS_LIST.find(s => String(s.studentLink) === String(ACTIVE_PS_STUDENT));
@@ -3477,6 +3596,11 @@ function bindEventHandlers() {
           isAllEmpty: false
         });
         if (!preRes || preRes.success === false) {
+          if (preRes && String(preRes.error || '').includes('PS_TEACHER_LOCKED')) { // [2026-12-02]
+            alert('🔒 선생님이 자기소개서를 잠가서 저장·최종제출되지 않았습니다.\n작성한 글은 화면에 그대로 있습니다.');
+            applyPsTeacherLockToStudentView(ACTIVE_PS_STUDENT);
+            return;
+          }
           alert('🚨 최종 제출 전에 글을 저장하지 못해서 제출하지 않았습니다.\n작성한 글은 화면에 그대로 있습니다.\n[저장] 버튼으로 먼저 저장한 뒤 다시 제출해 주세요.\n\n사유: ' + ((preRes && preRes.error) || '알 수 없는 오류'));
           return;
         }
@@ -3494,6 +3618,11 @@ function bindEventHandlers() {
       document.getElementById('modal-ps-editor').classList.remove('open');
       loadStudentsData();
     } catch (err) {
+      if (String(err).includes('PS_TEACHER_LOCKED')) { // [2026-12-02] 잠기기 전에 열어 둔 창
+        alert('🔒 선생님이 자기소개서를 잠가서 최종제출되지 않았습니다.');
+        applyPsTeacherLockToStudentView(ACTIVE_PS_STUDENT);
+        return;
+      }
       alert('최종 제출 실패: ' + err.toString());
     }
   };

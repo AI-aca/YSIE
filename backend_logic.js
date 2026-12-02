@@ -1160,6 +1160,8 @@ async function getStudentsList() {
           psSheet: '',
           studentLink: s.student_link || s.id || '',
           psStatus: s.cover_letter_status || '',
+          psTeacherLock: !!s.ps_teacher_lock, // [2026-12-02] 선생님 잠금 (최종제출과 별개)
+          psTeacherLockNote: s.ps_teacher_lock_note || '',
           psFeedback: s.cover_letter_feedback_ai || '',
           questions: (s.expected_questions_ai_ps || '') + '|' + (s.expected_questions_ai_record || '') || (s.expected_questions_ai || ''),
           studentAnswers: practiceMap[s.student_link || s.id] || '',
@@ -1470,6 +1472,8 @@ async function savePersonalStatement(payload) {
     for (const key in newSnapshots) {
       const row = newSnapshots[key];
       const { error: insErr } = await window.supabaseClient.from('personal_statements').insert(row);
+      // [2026-12-02] 선생님 잠금으로 DB가 저장을 거부하면 화면이 알아볼 수 있게 'PS_TEACHER_LOCKED'로 알려줌
+      if (insErr && String(insErr.message || '').includes('PS_TEACHER_LOCKED')) throw new Error('PS_TEACHER_LOCKED');
       if (insErr) throw insErr;
     }
 
@@ -1543,6 +1547,39 @@ async function submitPersonalStatement(payload) {
     return { success: false, error: err.toString() };
   }
 }
+
+// [2026-12-02] 선생님 잠금: 선생님·관리자가 학생의 자소서 수정을 잠그거나 풂 (최종제출 상태는 건드리지 않음)
+//  - DB(students)의 ps_teacher_lock / ps_teacher_lock_note / ps_teacher_locked_at 만 바꿈
+//  - 학생은 DB에서도 이 값을 바꿀 수 없고, 잠긴 동안 자소서 저장·최종제출이 DB에서 거부됨
+async function getPsTeacherLock(studentId) {
+  try {
+    const { data, error } = await window.supabaseClient.from('students').select('ps_teacher_lock, ps_teacher_lock_note').eq('student_link', studentId).limit(1);
+    if (error) throw error;
+    if (!data || data.length === 0) return { success: false, error: '학생을 찾지 못했습니다.' };
+    return { success: true, locked: !!data[0].ps_teacher_lock, note: data[0].ps_teacher_lock_note || '' };
+  } catch (err) {
+    return { success: false, error: (err && err.message) ? err.message : String(err) };
+  }
+}
+
+async function setPsTeacherLock(payload) {
+  try {
+    const studentId = payload.studentId;
+    const lock = !!payload.lock;
+    const upd = lock
+      ? { ps_teacher_lock: true, ps_teacher_lock_note: String(payload.note || '').trim().slice(0, 300), ps_teacher_locked_at: new Date().toISOString() }
+      : { ps_teacher_lock: false, ps_teacher_lock_note: '', ps_teacher_locked_at: null };
+    const { data, error } = await window.supabaseClient.from('students').update(upd).eq('student_link', studentId).select('student_link, ps_teacher_lock');
+    if (error) throw error;
+    if (!data || data.length === 0) throw new Error('학생을 찾지 못했거나 권한이 없습니다.');
+    if (!!data[0].ps_teacher_lock !== lock) throw new Error('잠금 상태가 바뀌지 않았습니다. (선생님·관리자 로그인 확인)');
+    return { success: true, locked: lock };
+  } catch (err) {
+    return { success: false, error: (err && err.message) ? err.message : String(err) };
+  }
+}
+window.getPsTeacherLock = getPsTeacherLock;
+window.setPsTeacherLock = setPsTeacherLock;
 
 async function unlockPersonalStatement(payload) {
   try {
