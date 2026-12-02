@@ -4704,7 +4704,15 @@ async function runSingleAIQuestions(studentId, mode) {
     }
   }
 
-  if (!confirm(`해당 학생에 대해 AI ${isPsMode ? '자소서' : '생기부'} 예상질문 생성을 실행하시겠습니까?`)) return;
+  // [2026-12-03] 이미 예상질문이 있으면 덮어쓰기 경고 (목록의 '답변 확인/미생성' 판단 기준과 동일)
+  const owqType = isPsMode ? '자소서' : '생기부';
+  const owqStatus = String(student.questions || '');
+  const owqHasQ = owqStatus === '질문생성완료' || owqStatus.includes(owqType);
+  if (owqHasQ) {
+    if (!confirm(`⚠️ 이 학생은 이미 ${owqType} 예상질문이 있습니다.\n다시 생성하면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다.\n\n그래도 다시 생성하시겠습니까?`)) return;
+  } else {
+    if (!confirm(`해당 학생에 대해 AI ${isPsMode ? '자소서' : '생기부'} 예상질문 생성을 실행하시겠습니까?`)) return;
+  }
   try {
     const res = await ApiClient.post('generateAIQuestions', { studentId, type: isPsMode ? '자소서' : '생기부' });
     if (res.success) {
