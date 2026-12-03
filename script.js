@@ -665,6 +665,9 @@ function renderMainTable() {
   
   headerRow.innerHTML = '';
   tbody.innerHTML = '';
+  // [2026-12-03] 생활기록부 메뉴에서만 칸 줄바꿈 금지·여백 축소 (이름·버튼이 세로로 꺾이던 문제)
+  const whTableBox = headerRow.closest('.table-container');
+  if (whTableBox) whTableBox.classList.toggle('wh-rec-compact', CURRENT_MENU === 'record');
   
   // 1. 헤더 생성
   let cols = TABLE_COLUMNS[CURRENT_MENU] || TABLE_COLUMNS.dashboard;
@@ -4704,7 +4707,15 @@ async function runSingleAIQuestions(studentId, mode) {
     }
   }
 
-  if (!confirm(`해당 학생에 대해 AI ${isPsMode ? '자소서' : '생기부'} 예상질문 생성을 실행하시겠습니까?`)) return;
+  // [2026-12-03] 이미 예상질문이 있으면 덮어쓰기 경고 (목록의 '답변 확인/미생성' 판단 기준과 동일)
+  const owqType = isPsMode ? '자소서' : '생기부';
+  const owqStatus = String(student.questions || '');
+  const owqHasQ = owqStatus === '질문생성완료' || owqStatus.includes(owqType);
+  if (owqHasQ) {
+    if (!confirm(`⚠️ 이 학생은 이미 ${owqType} 예상질문이 있습니다.\n다시 생성하면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다.\n\n그래도 다시 생성하시겠습니까?`)) return;
+  } else {
+    if (!confirm(`해당 학생에 대해 AI ${isPsMode ? '자소서' : '생기부'} 예상질문 생성을 실행하시겠습니까?`)) return;
+  }
   try {
     const res = await ApiClient.post('generateAIQuestions', { studentId, type: isPsMode ? '자소서' : '생기부' });
     if (res.success) {
@@ -4787,6 +4798,23 @@ window.openPdfPreview = async function(url, studentName, studentSchool) {
         fullUrl = data.publicUrl;
       }
     }
+  }
+
+  // [2026-12-03] 보안: 생기부 PDF는 공개 주소 대신 10분짜리 서명 주소로 연다 (보관함 비공개 전환 대비, 선생님·관리자 권한으로만 발급)
+  if (!isSupabaseFile) {
+    const whKey = '/storage/v1/object/public/student_records/';
+    const whIdx = String(url).indexOf(whKey);
+    if (whIdx >= 0) {
+      try { sFileName = decodeURIComponent(String(url).slice(whIdx + whKey.length).split('?')[0]); } catch (e) { sFileName = ''; }
+      if (sFileName) isSupabaseFile = true;
+    }
+  }
+  if (isSupabaseFile && sFileName && window.supabaseClient) {
+    try {
+      const { data: whSigned, error: whSignErr } = await window.supabaseClient.storage.from('student_records').createSignedUrl(sFileName, 600);
+      if (!whSignErr && whSigned && whSigned.signedUrl) fullUrl = whSigned.signedUrl;
+      else console.warn('생기부 서명 주소 발급 실패:', whSignErr);
+    } catch (e) { console.warn('생기부 서명 주소 발급 오류:', e); }
   }
 
   const modal = document.getElementById('modal-pdf-preview');
