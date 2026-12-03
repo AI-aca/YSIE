@@ -764,9 +764,21 @@ async function parseStudentRecord(payload) {
  */
 async function extractTextFromPdf(fileUrl) {
   try {
-    const fileRes = await fetch(fileUrl);
-    if (!fileRes.ok) throw new Error('파일을 다운로드 할 수 없습니다.');
-    const blob = await fileRes.blob();
+    // [2026-12-03] 보안: 생기부 보관함 파일은 공개 주소 대신 로그인된 내려받기로 읽음 (보관함 비공개 전환 대비)
+    let blob;
+    const whKey = '/storage/v1/object/public/student_records/';
+    const whIdx = String(fileUrl || '').indexOf(whKey);
+    let whName = '';
+    if (whIdx >= 0) { try { whName = decodeURIComponent(String(fileUrl).slice(whIdx + whKey.length).split('?')[0]); } catch (e) { whName = ''; } }
+    if (whName && window.supabaseClient) {
+      const { data: whBlob, error: whDlErr } = await window.supabaseClient.storage.from('student_records').download(whName);
+      if (whDlErr || !whBlob) throw new Error('파일을 다운로드 할 수 없습니다.');
+      blob = whBlob;
+    } else {
+      const fileRes = await fetch(fileUrl);
+      if (!fileRes.ok) throw new Error('파일을 다운로드 할 수 없습니다.');
+      blob = await fileRes.blob();
+    }
     
     const base64Data = await new Promise((resolve, reject) => {
       const reader = new FileReader();
