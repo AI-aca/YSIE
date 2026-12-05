@@ -27,7 +27,7 @@
   function yearStudents() { return allStudents().filter(function (s) { return String(s.admissionYear || '').trim() === st.year && !s.isReference; }); }
   function toMin(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim()); return m ? (+m[1]) * 60 + (+m[2]) : NaN; }
   function fromMin(n) { var h = Math.floor(n / 60), m = n % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
-  function slotTimes(d) { var a = toMin(d.start_time), b = toMin(d.end_time), step = +d.slot_minutes || 30, out = []; if (isNaN(a) || isNaN(b)) return out; for (var t = a; t < b && out.length < 60; t += step) out.push(fromMin(t)); return out; }
+  function slotTimes(d) { var a = toMin(d.start_time), b = toMin(d.end_time), step = +d.slot_minutes || 30, out = []; if (isNaN(a) || isNaN(b)) return out; for (var t = a; t + step <= b && out.length < 60; t += step) out.push(fromMin(t)); return out; } // [2026-12-05] 끝 시간을 넘는 칸은 만들지 않음
   function dayLabel(ds) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(ds || ''); if (!m) return ds || ''; var d = new Date(+m[1], +m[2] - 1, +m[3]); return (+m[2]) + '/' + (+m[3]) + '(' + WD[d.getDay()] + ')'; }
   function breaksOf(d) { return Array.isArray(d.breaks) ? d.breaks : []; }
   function ivsOf(d) { return Array.isArray(d.interviewers) ? d.interviewers : []; }
@@ -348,11 +348,12 @@
     var f = {
       date: day ? day.day_date : '', cat: day ? day.category : '외고',
       start: day ? day.start_time : '17:00', end: day ? day.end_time : '22:00',
+      mins: day ? (+day.slot_minutes === 20 ? 20 : 30) : 20, // [2026-12-05] 면접 시간 20분/30분 (새 날짜는 20분)
       breaks: day ? breaksOf(day).slice() : [], ivs: day ? ivsOf(day).slice() : knownInterviewers().slice(0, 2)
     };
     var body = '<label class="mv-lbl">① 날짜와 구분</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="date" id="mvd-date" value="' + esc(f.date) + '">' +
       '<span id="mvd-cats"></span><input type="text" id="mvd-cat" value="' + esc(f.cat) + '" style="width:110px" placeholder="직접 입력"></div>' +
-      '<label class="mv-lbl">② 시간 (30분 칸 자동, 칸을 누르면 휴식)</label><div style="display:flex;gap:8px;align-items:center"><input type="time" id="mvd-start" step="1800" value="' + esc(f.start) + '"> ~ <input type="time" id="mvd-end" step="1800" value="' + esc(f.end) + '"></div><div id="mvd-slots" style="margin-top:8px"></div>' +
+      '<label class="mv-lbl">② 면접 시간과 시작·끝 (칸 자동, 칸을 누르면 휴식)</label><div id="mvd-mins" style="margin-bottom:6px"></div><div style="display:flex;gap:8px;align-items:center"><input type="time" id="mvd-start" step="600" value="' + esc(f.start) + '"> ~ <input type="time" id="mvd-end" step="600" value="' + esc(f.end) + '"></div><div id="mvd-slots" style="margin-top:8px"></div>' +
       '<label class="mv-lbl">③ 면접관</label><div id="mvd-ivs"></div><div style="display:flex;gap:6px;margin-top:4px"><input type="text" id="mvd-ivname" placeholder="이름 입력 후 [추가]" style="flex:1"><button type="button" class="btn-action btn-secondary" id="mvd-ivadd">추가</button></div><div id="mvd-ivsug" style="margin-top:6px"></div>' +
       '<div class="mv-warn" id="mvd-msg"></div>';
     var foot = (isNew ? '<div></div>' : '<button type="button" class="btn-action" id="mvd-del" style="background:#b91c1c">날짜 삭제</button>') +
@@ -360,7 +361,8 @@
     var m = modal(isNew ? '날짜 추가' : dayLabel(day.day_date) + ' 날짜 수정', body, foot);
     function draw() {
       $('mvd-cats').innerHTML = ['외고', '국제고', '기타'].map(function (c) { return '<button type="button" class="mv-chip' + (f.cat === c ? ' on' : '') + '" data-cat="' + c + '">' + c + '</button>'; }).join('');
-      var times = slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: 30 });
+      $('mvd-mins').innerHTML = [20, 30].map(function (n) { return '<button type="button" class="mv-chip' + (f.mins === n ? ' on' : '') + '" data-mins="' + n + '">' + n + '분</button>'; }).join('');
+      var times = slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: f.mins });
       f.breaks = f.breaks.filter(function (b) { return times.indexOf(b) >= 0; });
       $('mvd-slots').innerHTML = times.length ? times.map(function (t) { var b = f.breaks.indexOf(t) >= 0; return '<button type="button" class="mv-chip' + (b ? ' brk' : '') + '" data-slot="' + t + '">' + t + (b ? ' 휴식' : '') + '</button>'; }).join('') : '<span class="mv-warn">시작·끝 시간을 확인해 주세요.</span>';
       $('mvd-ivs').innerHTML = f.ivs.length ? f.ivs.map(function (n, i) { return '<span class="mv-chip on">' + esc(n) + ' <span data-ivdel="' + i + '" style="cursor:pointer;color:#94a3b8">✕</span></span>'; }).join('') : '<span class="mv-warn">면접관을 1명 이상 넣어 주세요.</span>';
@@ -370,7 +372,8 @@
     draw();
     m.addEventListener('click', function (e) {
       var t = e.target;
-      if (t.closest('[data-cat]')) { f.cat = t.closest('[data-cat]').getAttribute('data-cat'); $('mvd-cat').value = f.cat; draw(); }
+      if (t.closest('[data-mins]')) { f.mins = +t.closest('[data-mins]').getAttribute('data-mins') === 20 ? 20 : 30; draw(); }
+      else if (t.closest('[data-cat]')) { f.cat = t.closest('[data-cat]').getAttribute('data-cat'); $('mvd-cat').value = f.cat; draw(); }
       else if (t.closest('[data-slot]')) { var s = t.closest('[data-slot]').getAttribute('data-slot'), i = f.breaks.indexOf(s); if (i >= 0) f.breaks.splice(i, 1); else f.breaks.push(s); draw(); }
       else if (t.closest('[data-ivdel]')) { f.ivs.splice(+t.closest('[data-ivdel]').getAttribute('data-ivdel'), 1); draw(); }
       else if (t.closest('[data-ivsug]')) { f.ivs.push(t.closest('[data-ivsug]').getAttribute('data-ivsug')); draw(); }
@@ -385,15 +388,15 @@
       var msg = $('mvd-msg'); msg.textContent = '';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) { msg.textContent = '날짜를 골라 주세요.'; return; }
       if (!f.cat) { msg.textContent = '구분(외고/국제고/기타)을 골라 주세요.'; return; }
-      var times = slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: 30 });
-      if (!times.length) { msg.textContent = '끝 시간이 시작 시간보다 늦어야 합니다.'; return; }
+      var times = slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: f.mins });
+      if (!times.length) { msg.textContent = '끝 시간이 시작 시간보다 면접 시간(' + f.mins + '분) 이상 늦어야 합니다.'; return; }
       if (!f.ivs.length) { msg.textContent = '면접관을 1명 이상 넣어 주세요.'; return; }
       if (!isNew) {
         // 이미 학생이 들어간 칸이 사라지거나 휴식이 되면 막음
         var lost = st.slots.filter(function (s) { return s.day_id === day.id && (times.indexOf(s.slot_time) < 0 || f.breaks.indexOf(s.slot_time) >= 0 || f.ivs.indexOf(s.interviewer) < 0); });
         if (lost.length) { msg.textContent = '학생이 들어간 칸이 없어지게 됩니다 (' + lost.map(function (s) { var u = stuByLink(s.student_link); return (u ? u.name : '?') + ' ' + s.slot_time + ' ' + s.interviewer; }).join(', ') + '). 그 학생들을 먼저 빼거나 옮겨 주세요.'; return; }
       }
-      var row = { admission_year: st.year, day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end, slot_minutes: 30, breaks: f.breaks.slice().sort(), interviewers: f.ivs.slice() };
+      var row = { admission_year: st.year, day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end, slot_minutes: f.mins, breaks: f.breaks.slice().sort(), interviewers: f.ivs.slice() };
       lockBtns(m, true);
       try {
         var r = isNew ? await db().from(T_D).insert(row).select('id') : await db().from(T_D).update(row).eq('id', day.id).select('id');
