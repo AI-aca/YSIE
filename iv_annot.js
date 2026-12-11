@@ -2,7 +2,7 @@
  * [2026-12-11] 예상질문 답변 첨삭 표시(색·메모) — C비서
  * - 예상질문 연습 창(자소서·생기부)에서 학생 답변에 선생님이 색·메모를 담 (자소서 첨삭 annot.js와 같은 방식)
  *   · 학생 답변 글·답변 저장(answers_json)은 전혀 건드리지 않음. 색·메모는 별도 표 iv_annotations 에만 저장
- * - 선생님(교사·관리자): 답변에서 문장을 드래그 → 색(빨강·초록·파랑) + 메모 → [바로 저장], 아래 [첨삭 메모] 목록에서 수정·삭제
+ * - 선생님(교사·관리자): 답변에서 문장을 드래그 → 색(빨강·초록·파랑) + 메모 → [바로 저장], 왼쪽 질문 목록 아래 [첨삭 메모]에서 수정·삭제
  * - 학생: 색과 메모를 보기만 함 (색칠된 곳을 누르면 메모가 보임)
  * - 위치는 "선택한 문장 + 몇 번째로 나오는지"로 기억 → 답변이 바뀌어 문장이 없어지면 목록에 '원문 수정됨'
  */
@@ -202,7 +202,7 @@
     if (!key || (!L.ordered.length && !isStaff())) { box.style.display = 'none'; box.innerHTML = ''; return; }
     box.style.display = 'block';
     var head = '<div class="iv-head"><b>🖍 첨삭 메모' + (L.ordered.length ? ' (' + L.ordered.length + ')' : '') + '</b><span>' +
-      (isStaff() ? '답변에서 문장을 드래그하면 색·메모를 달 수 있습니다' : '색칠된 곳을 누르면 메모가 보입니다') + '</span></div>';
+      (isStaff() ? '오른쪽 답변에서 문장을 드래그하면 색·메모를 달 수 있습니다' : '오른쪽 답변의 색칠된 곳을 누르면 메모가 보입니다') + '</span></div>';
     if (!L.ordered.length) { box.innerHTML = head; return; }
     box.innerHTML = head + L.ordered.map(function (x) {
       var c = COLORS[x.a.color] || COLORS.red;
@@ -255,12 +255,13 @@
   function injectUi() {
     if ($('iv-annot-box')) return true;
     var m = modal(), t = ta(); if (!m || !t) return false;
-    var wrap = t.closest('.ps-textarea-wrap'); var pane = wrap && wrap.parentNode; if (!pane) return false;
+    // 첨삭 목록은 왼쪽 질문 목록 아래에 둠 (답변칸 크기를 줄이지 않도록)
+    var grid = t.closest('.ps-editor-grid'); var pane = grid && grid.querySelector('.ps-pane-left'); if (!pane) return false;
     var st = document.createElement('style');
     st.textContent =
       '.iv-annot-bd mark{color:transparent}' +
-      '#iv-annot-box{display:none;flex-shrink:0;max-height:190px;overflow-y:auto;margin-top:10px;border:1px solid var(--border-color);border-radius:8px;padding:8px;background:rgba(15,23,42,.35)}' +
-      '#iv-annot-box .iv-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}' +
+      '#iv-annot-box{display:none;flex:0 0 auto;max-height:42%;overflow-y:auto;margin-top:10px;border:1px solid var(--border-color);border-radius:8px;padding:8px;background:rgba(15,23,42,.35)}' +
+      '#iv-annot-box .iv-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:2px 8px;margin-bottom:6px}' +
       '#iv-annot-box .iv-head b{color:#fde68a;font-size:13.5px}#iv-annot-box .iv-head span{font-size:12px;color:var(--text-muted)}' +
       '#iv-annot-box .iv-item{padding:5px 8px;margin-bottom:5px;border-radius:6px;background:rgba(15,23,42,.35);border:1px solid var(--border-color);cursor:pointer}' +
       '#iv-annot-box .iv-q{font-size:12.5px;line-height:1.45;word-break:break-all}' +
